@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>יוצר סרטון נדל"ן</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f0f0f; color: #eee; min-height: 100vh; padding: 40px 20px; }
+  h1 { text-align: center; color: #d4af37; font-size: 2rem; margin-bottom: 8px; }
+  .subtitle { text-align: center; color: #888; margin-bottom: 40px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; max-width: 900px; margin: 0 auto 40px; }
+  .card { background: #1a1a1a; border: 2px dashed #333; border-radius: 12px; padding: 20px; text-align: center; transition: border-color 0.2s; cursor: pointer; position: relative; }
+  .card:hover { border-color: #d4af37; }
+  .card.done { border-color: #4caf50; border-style: solid; }
+  .card input[type=file] { display: none; }
+  .card .icon { font-size: 2.5rem; margin-bottom: 10px; }
+  .card .label { font-size: 0.95rem; color: #ccc; margin-bottom: 6px; }
+  .card .fname { font-size: 0.75rem; color: #4caf50; margin-top: 6px; min-height: 16px; }
+  .card .check { position: absolute; top: 10px; left: 10px; font-size: 1.2rem; }
+  .actions { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-bottom: 30px; }
+  button { padding: 14px 36px; border: none; border-radius: 8px; font-size: 1rem; cursor: pointer; font-weight: bold; transition: opacity 0.2s; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  #btnBuild { background: #d4af37; color: #000; }
+  #btnDownload { background: #4caf50; color: #fff; display: none; }
+  #statusBox { text-align: center; padding: 16px; border-radius: 8px; max-width: 500px; margin: 0 auto; font-size: 1rem; display: none; }
+  #statusBox.building { background: #1a2a3a; color: #64b5f6; }
+  #statusBox.done     { background: #1a3a1a; color: #4caf50; }
+  #statusBox.error    { background: #3a1a1a; color: #ef5350; }
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #64b5f6; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; margin-left: 8px; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<h1>🎬 יוצר סרטון נדל"ן</html>
+<p class="subtitle">העלי את הקבצים, לחצי על "צור סרטון" וקבלי וידאו מוכן להורדה</p>
+
+<div class="grid">
+  {% for f in files %}
+  <div class="card {% if f.uploaded %}done{% endif %}" id="card-{{ f.key }}" onclick="document.getElementById('input-{{ f.key }}').click()">
+    <div class="check">{% if f.uploaded %}✅{% else %}⬜{% endif %}</div>
+    <div class="icon">{% if 'video' in f.accept %}🎥{% elif f.key == 'logo' %}🏷️{% elif f.key == '04_floorplan' %}📐{% else %}🖼️{% endif %}</div>
+    <div class="label">{{ f.label }}</div>
+    <input type="file" id="input-{{ f.key }}" accept="{{ f.accept }}" onchange="upload('{{ f.key }}', this)">
+    <div class="fname" id="fname-{{ f.key }}">{{ f.filename }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="actions">
+  <button id="btnBuild" onclick="buildVideo()">🎬 צור סרטון</button>
+  <button id="btnDownload" onclick="window.location='/download'">⬇️ הורד סרטון</button>
+</div>
+
+<div id="statusBox"></div>
+
+<script>
+async function upload(key, input) {
+  const file = input.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append("key", key);
+  fd.append("file", file);
+  const res = await fetch("/upload", { method: "POST", body: fd });
+  const data = await res.json();
+  if (data.ok) {
+    document.getElementById("card-" + key).classList.add("done");
+    document.getElementById("card-" + key).querySelector(".check").textContent = "✅";
+    document.getElementById("fname-" + key).textContent = data.filename;
+  }
+}
+
+async function buildVideo() {
+  document.getElementById("btnBuild").disabled = true;
+  document.getElementById("btnDownload").style.display = "none";
+  showStatus("building", "יוצר סרטון... <span class='spinner'></span>");
+  await fetch("/build", { method: "POST" });
+  pollStatus();
+}
+
+function pollStatus() {
+  const interval = setInterval(async () => {
+    const res = await fetch("/status");
+    const data = await res.json();
+    if (data.state === "done") {
+      clearInterval(interval);
+      showStatus("done", "✅ " + data.message);
+      document.getElementById("btnDownload").style.display = "inline-block";
+      document.getElementById("btnBuild").disabled = false;
+    } else if (data.state === "error") {
+      clearInterval(interval);
+      showStatus("error", "❌ שגיאה: " + data.message);
+      document.getElementById("btnBuild").disabled = false;
+    }
+  }, 2000);
+}
+
+function showStatus(cls, msg) {
+  const box = document.getElementById("statusBox");
+  box.className = cls;
+  box.innerHTML = msg;
+  box.style.display = "block";
+}
+</script>
+</body>
+</html>
